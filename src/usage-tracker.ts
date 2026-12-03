@@ -9,11 +9,13 @@ import {
   getTeamaiHomeDir,
   HookPayloadSchema,
   SKILL_NAME_REGEX,
+  WORKBUDDY_TOOL_ID,
   type JsonValue,
   type LocalConfig,
   type UsageEvent,
 } from './types.js';
-import { readJson, writeJson, writeFileAtomic, pathExists } from './utils/fs.js';
+import { listDirs, readJson, writeJson, writeFileAtomic, pathExists } from './utils/fs.js';
+import { realHost } from './tool-home.js';
 import { appendJsonl, readJsonl, rewriteJsonl, type JsonlStoreOptions } from './utils/jsonl-store.js';
 import { getUserHome } from './utils/home.js';
 import { withFileLock } from './update.js';
@@ -141,7 +143,7 @@ export type SkillRootsInput = {
  * `projectRoot`, else the hook's directory; the home `.github` belongs to no project.
  */
 export async function skillRoots({ config, toolRoots, hookCwd, tool: callingTool }: SkillRootsInput): Promise<string[]> {
-  const { installOf, locate, SHARED_AGENT_SKILLS_PATH, writesOf } = await import('./locate.js');
+  const { installOf, liveWorkbuddyRoot, locate, SHARED_AGENT_SKILLS_PATH, writesOf } = await import('./locate.js');
   const team = { toolPaths: (await loadTeamConfig(config.repo.localPath))?.toolPaths ?? DEFAULT_TOOL_PATHS };
   const home = getUserHome();
   const roots = new Set([path.join(home, SHARED_AGENT_SKILLS_PATH)]);
@@ -164,7 +166,33 @@ export async function skillRoots({ config, toolRoots, hookCwd, tool: callingTool
     }
   }
 
+  // Expert packs load by session from WorkBuddy's plugin cache, which no team
+  // toolPaths entry names; without its skills dirs the gate reads every pack
+  // skill as uninstalled.
+  if (callingTool === undefined || callingTool === WORKBUDDY_TOOL_ID) {
+    const cache = path.join(liveWorkbuddyRoot(home, realHost()), 'plugins', 'cache');
+
+    for (const root of await cachedPackSkillRoots(cache)) roots.add(root);
+  }
+
   return [...roots];
+}
+
+/** The `skills` directories of every expert pack cached under the given cache root. */
+async function cachedPackSkillRoots(cache: string): Promise<string[]> {
+  const roots: string[] = [];
+
+  for (const marketplace of await listDirs(cache)) {
+    for (const plugin of await listDirs(path.join(cache, marketplace))) {
+      for (const version of await listDirs(path.join(cache, marketplace, plugin))) {
+        const skills = path.join(cache, marketplace, plugin, version, 'skills');
+
+        if (await pathExists(skills)) roots.push(skills);
+      }
+    }
+  }
+
+  return roots;
 }
 
 /**

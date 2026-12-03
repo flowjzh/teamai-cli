@@ -163,6 +163,12 @@ describe('skill use from a tool call (#1221)', () => {
     expect(await credits()).toEqual([{ skill: SKILL, tool: 'workbuddy' }]);
   });
 
+  it('credits an expert pack skill loaded from WorkBuddy\'s plugin cache', async () => {
+    install(path.join('.workbuddy', 'plugins', 'cache', 'my-experts', 'goblin-helper', '1.3.6', 'skills'));
+    await toolCall({ session_id: 'wb-pack', cwd, hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: SKILL } }, 'workbuddy');
+    expect(await credits()).toEqual([{ skill: SKILL, tool: 'workbuddy' }]);
+  });
+
   it('credits nothing for a skill that is not installed', async () => {
     await toolCall(fixture('claude-skill'), 'claude');
     await toolCall(fixture('codex-real-a-cat'), 'codex');
