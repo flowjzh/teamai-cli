@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { createDispatcher, HookStdinSchema, type HookStdin } from '../hook-dispatch.js';
+import { parseStdin } from '../hook-dispatch-cli.js';
 import { buildHandlerRegistry } from '../hook-handlers.js';
 import { isToolId, TOOLS } from '../tools.js';
 import { DEFAULT_TOOL_PATHS, type LocalConfig } from '../types.js';
@@ -151,6 +152,15 @@ describe('skill use from a tool call (#1221)', () => {
     install('.codebuddy/skills');
     await toolCall({ session_id: 'codebuddy-use-skill', cwd, hook_event_name: 'PostToolUse', tool_name: 'use_skill', tool_input: { command: SKILL } }, 'codebuddy');
     expect(await credits()).toEqual([{ skill: SKILL, tool: 'codebuddy' }]);
+  });
+
+  it('credits a host that sends the OpenAI function-call shape: args in `arguments`, no `tool_input` (WorkBuddy)', async () => {
+    install('.workbuddy/skills');
+    // parseStdin materializes `tool_input` from the `arguments` string; this
+    // guards the end-to-end path from the wire shape to the usage file.
+    const stdin = parseStdin(JSON.stringify({ session_id: 'wb-turn', cwd, hook_event_name: 'PostToolUse', tool_name: 'Skill', arguments: `{"skill": "${SKILL}"}` }), 'post-tool-use');
+    await toolCall(stdin, 'workbuddy');
+    expect(await credits()).toEqual([{ skill: SKILL, tool: 'workbuddy' }]);
   });
 
   it('credits nothing for a skill that is not installed', async () => {

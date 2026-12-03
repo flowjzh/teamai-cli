@@ -412,6 +412,22 @@ export function parseStdin(raw: string, event: string): HookStdin {
     stdin.hook_event_name = EVENT_MAP.get(event) ?? event;
   }
 
+  // Hosts speaking the OpenAI function-call shape send the call args as one
+  // JSON string in `arguments` and no `tool_input`. Materialize it here, so
+  // every handler reads one tool-call shape.
+  const args = stdin.tool_input === undefined ? stdinString(stdin, 'arguments') : undefined;
+
+  if (args !== undefined) {
+    try {
+      const input = HookStdinSchema.safeParse(JSON.parse(args));
+
+      if (input.success) stdin.tool_input = input.data;
+    } catch {
+      // Not JSON — leave `tool_input` absent, like a payload without either
+      // field.
+    }
+  }
+
   const cwd = resolveHookCwd(stdin);
 
   if (cwd) stdin.cwd = cwd;

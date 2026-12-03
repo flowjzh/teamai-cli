@@ -598,6 +598,26 @@ describe('parseStdin', () => {
     expect(result.hook_event_name).toBe('SessionStart');
   });
 
+  it('materializes `tool_input` from an `arguments` JSON object when absent', () => {
+    const raw = JSON.stringify({ tool_name: 'Skill', arguments: JSON.stringify({ skill: 'tdd' }) });
+    const result = parseStdin(raw, 'post-tool-use');
+    expect(result.tool_input).toEqual({ skill: 'tdd' });
+  });
+
+  it('keeps an existing `tool_input` over `arguments`', () => {
+    const raw = JSON.stringify({ tool_input: { skill: 'a' }, arguments: JSON.stringify({ skill: 'b' }) });
+    const result = parseStdin(raw, 'post-tool-use');
+    expect(result.tool_input).toEqual({ skill: 'a' });
+  });
+
+  it('leaves `tool_input` absent for `arguments` that is not a JSON object', () => {
+    const notJson = parseStdin('{"tool_name":"Skill","arguments":"not-json"}', 'post-tool-use');
+    expect(notJson.tool_input).toBeUndefined();
+
+    const array = parseStdin('{"tool_name":"Skill","arguments":"[\\"tdd\\"]"}', 'post-tool-use');
+    expect(array.tool_input).toBeUndefined();
+  });
+
   it('maps the Copilot lifecycle alias to SessionEnd', () => {
     const result = parseStdin('', 'session-end');
     expect(result.hook_event_name).toBe('SessionEnd');
