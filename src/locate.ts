@@ -638,7 +638,7 @@ export async function userViewOf(install: Install, host: Host = realHost()): Pro
  * that predates the file — presence decides, the only evidence there was
  * before (#1290).
  */
-function liveWorkbuddyRoot(base: string, host: Host): string {
+export function liveWorkbuddyRoot(base: string, host: Host): string {
   const oldRoot = host.path.join(base, WORKBUDDY_TOOL_ROOT);
   const newRoot = host.path.join(base, WORKBUDDY_AI_ROOT);
 

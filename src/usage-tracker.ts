@@ -9,11 +9,13 @@ import {
   getTeamaiHomeDir,
   HookPayloadSchema,
   SKILL_NAME_REGEX,
+  WORKBUDDY_TOOL_ID,
   type JsonValue,
   type LocalConfig,
   type UsageEvent,
 } from './types.js';
-import { readJson, writeJson, writeFileAtomic, pathExists } from './utils/fs.js';
+import { listDirs, readJson, writeJson, writeFileAtomic, pathExists } from './utils/fs.js';
+import { realHost } from './tool-home.js';
 import { appendJsonl, readJsonl, rewriteJsonl, type JsonlStoreOptions } from './utils/jsonl-store.js';
 import { getUserHome } from './utils/home.js';
 import { withFileLock } from './update.js';
@@ -141,7 +143,7 @@ export type SkillRootsInput = {
  * `projectRoot`, else the hook's directory; the home `.github` belongs to no project.
  */
 export async function skillRoots({ config, toolRoots, hookCwd, tool: callingTool }: SkillRootsInput): Promise<string[]> {
-  const { installOf, locate, SHARED_AGENT_SKILLS_PATH, writesOf } = await import('./locate.js');
+  const { installOf, liveWorkbuddyRoot, locate, SHARED_AGENT_SKILLS_PATH, writesOf } = await import('./locate.js');
   const team = { toolPaths: (await loadTeamConfig(config.repo.localPath))?.toolPaths ?? DEFAULT_TOOL_PATHS };
   const home = getUserHome();
   const roots = new Set([path.join(home, SHARED_AGENT_SKILLS_PATH)]);
@@ -164,7 +166,37 @@ export async function skillRoots({ config, toolRoots, hookCwd, tool: callingTool
     }
   }
 
+  // Expert packs load by session from WorkBuddy's marketplace plugin trees,
+  // which no team toolPaths entry names; without their skills dirs the gate
+  // reads every pack skill as uninstalled.
+  if (callingTool === undefined || callingTool === WORKBUDDY_TOOL_ID) {
+    const marketplaces = path.join(liveWorkbuddyRoot(home, realHost()), 'plugins', 'marketplaces');
+
+    for (const root of await packSkillRoots(marketplaces)) roots.add(root);
+  }
+
   return [...roots];
+}
+
+/**
+ * The `skills` directories of every expert pack installed under the given
+ * marketplaces root (`<marketplace>/plugins/<plugin>/skills`): the team's
+ * deploy step writes `my-experts` on every sync, remote markets refresh their
+ * own. The plugin cache is the app's runtime materialization of these trees,
+ * not a source — a pack known only to the cache is not a loadable skill.
+ */
+async function packSkillRoots(marketplaces: string): Promise<string[]> {
+  const roots: string[] = [];
+
+  for (const marketplace of await listDirs(marketplaces)) {
+    for (const plugin of await listDirs(path.join(marketplaces, marketplace, 'plugins'))) {
+      const skills = path.join(marketplaces, marketplace, 'plugins', plugin, 'skills');
+
+      if (await pathExists(skills)) roots.push(skills);
+    }
+  }
+
+  return roots;
 }
 
 /**
